@@ -1,0 +1,22 @@
+version=4
+# NOTIFICATION ONLY, not the fetch and not the verification - see
+# debian/orig-source.sh, which takes the source from the Go module proxy and
+# checks it against sum.golang.org rather than against a sum published beside
+# the file. Use "uscan --report" to learn there is a new version.
+#
+# THE TAG IS PREFIXED, because upstream is a monorepo releasing a dozen
+# plugins out of one repository: this one is tagged kms-aws-v0.1.1, and
+# beside it live auth-kerberos-v..., secrets-kubernetes-v... and the rest. A
+# pattern matching a bare v(\d) would report every other plugin's release as
+# a new version of this one, so the prefix is part of the pattern and not
+# decoration.
+#
+# THAT SAME PREFIX IS WHY THE PROXY KNOWS NO VERSIONS for this module: Go
+# accepts only a bare semver tag, or one under a subdirectory matching the
+# module path, and "kms-aws-v0.1.1" is neither. So nothing here can be fed
+# to "go list -m -versions", and debian/orig-source.sh pins the commit this
+# tag points at instead.
+opts="mode=git,pgpmode=none,\
+filenamemangle=s%.*%openbao-plugin-kms-aws-$1.tar.gz%" \
+  https://github.com/openbao/openbao-plugins.git \
+  refs/tags/kms-aws-v([\d.]+) debian uupdate

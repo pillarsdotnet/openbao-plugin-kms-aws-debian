@@ -1,0 +1,43 @@
+openbao-plugin-kms-aws (0.1.1-1) unstable; urgency=medium
+
+  * Initial release, packaging upstream 0.1.1 for this estate's registry.
+  * This is a SEAL plugin, not a secrets engine. OpenBao 2.7.0 moved the
+    awskms seal out of the server binary and into this plugin collection,
+    so a 2.7 configuration naming that seal without the plugin present
+    fails the start outright with "unknown wrapper: awskms". Our 2.7.4
+    binary mentions awskms six times against transit's 1336: a seal
+    mentioned, not implemented.
+  * It exists here to let the forge host seal against AWS KMS instead of
+    against a transit mount on a second host, which removes a machine from
+    the unseal path rather than adding one.
+  * Built from source rather than from upstream's release binary or its OCI
+    image, and deliberately not fetched by OpenBao itself. OpenBao 2.7 can
+    pull a plugin from an OCI registry at boot; that is the dependency on
+    ghcr.io the trivy mirror was built to remove, so this arrives as a
+    package from this estate's own registry like every other binary,
+    verified against Go's checksum database on the way in. For a SEAL
+    plugin that reasoning is sharper than for a secrets engine: a fetch at
+    boot would sit on the unseal path, where nobody is present to retry it.
+  * NO CATALOG STEP, unlike openbao-plugin-secrets-github. A kms plugin is
+    declared in the server configuration itself - a plugin "kms" "awskms"
+    block beside the seal stanza - so roles/openbao templates it and no
+    token that reaches sys/plugins/catalog is needed.
+  * The binary's sha256 is shipped beside it, so the configuration can pin
+    the digest without computing it on the host it is meant to check.
+  * Upstream is a monorepo with ONE go.mod covering every plugin, tagged
+    kms-aws-v0.1.1. Go does not accept a prefixed tag as a module version,
+    so the proxy knows no versions for this module and the source is pinned
+    by the pseudo-version for that tag's commit instead. See
+    debian/orig-source.sh and debian/upstream/commit.
+  * Built with golang-1.27. Measured 2026-12-24 and NOT the same floor as
+    the sibling package: upstream's go.mod says "go 1.27.0" with
+    "toolchain go1.27.4", and the toolchain directive is advisory under
+    GOTOOLCHAIN=local - a probe module carrying both built cleanly on go
+    1.27.1. So the archive's golang-1.27 satisfies this and the estate's
+    1.27.5-1 is not required, which is why no patch release is named here.
+  * Installed into /usr/lib/openbao/plugins, the path roles/openbao names,
+    and not /opt: policy 9.1.1 forbids a package installing there and
+    lintian makes it an error, so a package shipping to /opt could not pass
+    this repository's own gate.
+
+ -- Robert August Vincent II <pillarsdotnet@gmail.com>  Thu, 24 Dec 2026 15:20:00 -0500

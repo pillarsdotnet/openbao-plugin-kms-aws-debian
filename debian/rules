@@ -1,0 +1,127 @@
+#!/usr/bin/make -f
+#
+# Built from upstream's source entirely offline: the source and every
+# dependency (vendor/) arrive as the orig tarball and its component, fetched
+# and verified against Go's checksum database by debian/orig-source.sh.
+#
+# WHAT THIS BUILDS IS A SEAL, NOT A SECRETS ENGINE. OpenBao execs it and
+# speaks go-plugin's gRPC to it over a pipe, hands it the master key, and
+# gets that key back wrapped under a KMS key that never leaves AWS. Run from
+# a shell it refuses, which is why the self-test below asserts that refusal
+# rather than asking it for a version.
+#
+# NOTHING IS STAMPED INTO IT, unlike the sibling secrets engine. That plugin
+# has an "info" endpoint with build fields that are empty unless the link
+# sets them; this one is 19 lines serving a wrapper from go-kms-wrapping and
+# has no such variables, so inventing ldflags for it would stamp nothing. The
+# version that identifies this build is the package version, and the upstream
+# commit is recorded in debian/upstream/commit.
+#
+# THE TOOLCHAIN IS THE SERIES ONLY. Upstream says "go 1.27.0" with a separate
+# "toolchain go1.27.4", and the second is advisory under GOTOOLCHAIN=local -
+# measured 2026-12-24, a probe carrying both built on go 1.27.1. See
+# debian/control, which is where the series is chosen and which is read back
+# here.
+
+include /usr/share/dpkg/architecture.mk
+include /usr/share/dpkg/pkg-info.mk
+
+# Never the host's default Go either: GOTOOLCHAIN=local and GOPROXY=off below
+# see to that.
+GO_MM := $(shell grep -oE '\bgolang-1\.[0-9]+' debian/control \
+           | head -1 | sed 's/^golang-//')
+export GOROOT := /usr/lib/go-$(GO_MM)
+export PATH := $(GOROOT)/bin:$(PATH)
+export GOTOOLCHAIN := local
+export GOPROXY := off
+export GOFLAGS := -mod=vendor -trimpath -buildvcs=false
+export CGO_ENABLED := 0
+export GOCACHE := $(CURDIR)/debian/gocache
+export GOPATH := $(CURDIR)/debian/gopath
+
+# WHERE THE SERVER LOADS IT FROM. /usr/lib and NOT /opt: policy 9.1.1 forbids
+# a package installing into /opt and lintian makes that an error
+# (dir-or-file-in-opt), so a package shipping there could not pass the gate
+# this repository runs. roles/openbao in bobbalisa_public names this path.
+PLUGIN_DIR = /usr/lib/openbao/plugins
+PLUGIN = openbao-plugin-kms-aws
+
+# THE ONE COMMAND THIS BUILDS out of a monorepo that holds a dozen. The orig
+# tarball carries the whole module because upstream keeps one go.mod for all
+# of them; everything but this path is source that ships in no binary package.
+CMD = ./kms/aws/cmd
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	go version
+	test -n "$$(cat debian/upstream/commit)" \
+	  || { echo "debian/upstream/commit is empty; see orig-source.sh" >&2; \
+	       exit 1; }
+	mkdir -p debian/staged
+	go build -ldflags='-s -w' -o debian/staged/$(PLUGIN) $(CMD)
+# THE DIGEST IS COMPUTED HERE AND SHIPPED, so the server configuration can
+# pin it without computing it on the very host it is meant to check. OpenBao
+# records a sha256 for a plugin and refuses to load a binary that does not
+# match, and sha256sum is optional for a command-based stanza - so without
+# this the honest options were to omit the pin or to derive it on the host,
+# and the second only looks like a check. Generated inside the build and
+# carried by a signed package, it is covered by the same chain apt already
+# verifies.
+	cd debian/staged && sha256sum $(PLUGIN) > $(PLUGIN).sha256
+
+override_dh_auto_install:
+	install -D -m 0755 debian/staged/$(PLUGIN) \
+	    debian/$(PLUGIN)$(PLUGIN_DIR)/$(PLUGIN)
+	install -D -m 0644 debian/staged/$(PLUGIN).sha256 \
+	    debian/$(PLUGIN)$(PLUGIN_DIR)/$(PLUGIN).sha256
+
+override_dh_auto_test:
+	# THAT IT IS A PLUGIN AND SAYS SO. go-plugin refuses a direct run, which
+	# is the only behaviour this binary has outside a server. A build that
+	# produced something else entirely - a shell script, an empty file, a
+	# binary for another architecture - fails here rather than at the moment
+	# OpenBao tries to load it, which for a seal is the moment it cannot start.
+	#
+	# The exit status is NOT the test: go-plugin exits non-zero on this path,
+	# so "|| true" is correct and the message is what is checked.
+	set -e; \
+	out="$$(./debian/staged/$(PLUGIN) 2>&1 || true)"; \
+	case "$$out" in \
+	  *"not meant to be executed directly"*) \
+	    echo "self-test: the binary identifies itself as a plugin" ;; \
+	  *) echo "FATAL: the built binary did not refuse a direct run." >&2; \
+	     echo "       got: $$out" >&2; exit 1 ;; \
+	esac
+	# AND THAT IT IS STATICALLY LINKED, which CGO_ENABLED=0 above is meant to
+	# guarantee. A dynamically linked seal would resolve its libraries against
+	# whatever the server host carries, and dh_shlibdeps is disabled below on
+	# the strength of this.
+	set -e; \
+	if file ./debian/staged/$(PLUGIN) | grep -q 'dynamically linked'; then \
+	  echo "FATAL: dynamically linked; CGO_ENABLED=0 did not hold" >&2; \
+	  exit 1; \
+	fi; \
+	echo "self-test: statically linked"
+	# AND THAT THE SHIPPED DIGEST DESCRIBES THE SHIPPED BINARY. A stale
+	# .sha256 would make the server refuse to load a plugin that is perfectly
+	# good, with a message about a checksum mismatch rather than about this.
+	set -e; cd debian/staged && sha256sum -c $(PLUGIN).sha256 >/dev/null \
+	  && echo "self-test: the shipped digest matches the shipped binary"
+
+# Not dh_auto_clean: it would run upstream's own tooling, which is for a
+# development tree and not this one.
+override_dh_auto_clean:
+	$(RM) -r debian/staged debian/gocache debian/gopath
+
+# Statically linked: nothing dynamic to scan, and leaving this on would leave
+# $${shlibs:Depends} unresolved and emit an empty Depends field.
+override_dh_shlibdeps:
+
+# Built with -s -w, so there is nothing left to strip or compress.
+override_dh_strip:
+
+override_dh_dwz:

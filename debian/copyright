@@ -1,0 +1,62 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: openbao-plugin-kms-aws
+Upstream-Contact: https://github.com/openbao/openbao-plugins/issues
+Source: https://github.com/openbao/openbao-plugins
+Comment:
+ The source is taken from the Go module proxy rather than from a release
+ asset, and verified against sum.golang.org. See debian/orig-source.sh.
+ .
+ Upstream is a monorepo holding every plugin in the collection under one
+ go.mod, so the orig tarball carries the whole module and this package
+ builds one command from it, kms/aws/cmd. The plugin's own source is 19
+ lines: it serves a wrapper from go-kms-wrapping, which is where the seal is
+ actually implemented and which arrives as a vendored dependency.
+
+Files: *
+Copyright: 2026 OpenBao a Series of LF Projects, LLC
+License: MPL-2.0
+
+Files: vendor/*
+Copyright: the respective upstream authors
+License: Apache-2.0 and BSD-3-clause and MIT and MPL-2.0
+Comment:
+ The vendored dependencies arrive as a separate orig component built by
+ debian/orig-source.sh, and are not shipped in any binary package: the
+ plugin is statically linked, so their code is present only as compiled
+ object code inside the binary.
+ .
+ go-kms-wrapping is the dependency that matters here, since it carries the
+ seal implementation this plugin serves. It is MPL-2.0, like the module
+ that imports it.
+
+Files: debian/*
+Copyright: 2026 Robert August Vincent II <pillarsdotnet@gmail.com>
+License: MPL-2.0
+Comment:
+ The packaging follows upstream's licence rather than this estate's usual
+ GPL-3, because it exists only to carry upstream's code.
+
+License: MPL-2.0
+ This Source Code Form is subject to the terms of the Mozilla Public
+ License, v. 2.0. If a copy of the MPL was not distributed with this file,
+ You can obtain one at https://mozilla.org/MPL/2.0/.
+ .
+ On a Debian system the full text is at
+ /usr/share/common-licenses/MPL-2.0, and a copy ships in this source tree
+ as LICENSE.
+
+License: Apache-2.0
+ On a Debian system the full text of the Apache License version 2.0 is at
+ /usr/share/common-licenses/Apache-2.0.
+
+License: BSD-3-clause
+ Redistribution and use in source and binary forms, with or without
+ modification, are permitted provided that the conditions of the
+ three-clause BSD licence are met. The full text accompanies each such
+ dependency in the vendor component.
+
+License: MIT
+ Permission is hereby granted, free of charge, to any person obtaining a
+ copy of this software and associated documentation files, to deal in the
+ Software without restriction, subject to the conditions stated in the full
+ text that accompanies each such dependency in the vendor component.
