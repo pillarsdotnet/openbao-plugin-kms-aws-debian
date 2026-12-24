@@ -187,16 +187,29 @@ echo "vendoring dependencies" >&2
 # recorded in README.md; it is paid once, at fetch time, and the binary is
 # unaffected because the linker keeps only what is reached.
 #
-# There are no debian/patches today. When there are, vendor from a PATCHED
-# copy: vendoring from the unpacked tree would ship the very version a patch
-# exists to replace.
-if [ -s "$here/patches/series" ]; then
-    echo "FATAL: debian/patches/series is not empty, but this script" >&2
-    echo "vendors from an unpatched tree. See the note above and patch a" >&2
-    echo "copy first." >&2
-    exit 1
-fi
+# THE PATCHES ARE APPLIED BEFORE VENDORING, and must be. The series carries
+# a bump of golang.org/x/net past four fixed CVEs, and "go build -mod=vendor"
+# holds vendor/modules.txt and go.mod to each other - so vendoring the
+# unpacked tree would ship the very version the patch exists to replace, and
+# applying the patch afterwards would leave go.mod asking for a version
+# vendor/ no longer carries. Either way the build refuses.
+#
+# "patch", NOT "quilt", so this needs nothing beyond the build-essential set
+# that is present anyway. dpkg-source applies the same series the same way at
+# build time; this only has to produce a tree to vendor from.
 cp -r "$work/${name}-${version}" "$work/patched"
+if [ -s "$here/patches/series" ]; then
+    while read -r pf; do
+        case "$pf" in ''|\#*) continue ;; esac
+        echo "applying $pf" >&2
+        patch -s -p1 -d "$work/patched" < "$here/patches/$pf" || {
+            echo "FATAL: $pf does not apply to upstream ${version}." >&2
+            echo "A bump usually means a patch needs refreshing or" >&2
+            echo "dropping." >&2
+            exit 1
+        }
+    done < "$here/patches/series"
+fi
 # go mod verify first, so a dependency whose sum does not match the checksum
 # database fails here rather than in a build log.
 (cd "$work/patched" \
