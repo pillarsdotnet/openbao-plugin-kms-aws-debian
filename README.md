@@ -96,7 +96,7 @@ involved. `roles/openbao` templates it:
 
     seal "awskms" {
       region     = "us-east-1"
-      kms_key_id = "alias/openbao-seal-homelab"
+      kms_key_id = "alias/<the key alias>"
     }
 
 The second label must match the seal type, and `plugin_directory` must be
