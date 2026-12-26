@@ -28,8 +28,8 @@ Build-Depends:
 Standards-Version: 4.7.4
 Homepage: https://github.com/openbao/openbao-plugins
 Rules-Requires-Root: no
-Vcs-Git: https://forgejo.bobbalisa.org/pillarsdotnet/openbao-plugin-kms-aws-debian.git
-Vcs-Browser: https://forgejo.bobbalisa.org/pillarsdotnet/openbao-plugin-kms-aws-debian
+Vcs-Git: https://github.com/pillarsdotnet/openbao-plugin-kms-aws-debian.git
+Vcs-Browser: https://github.com/pillarsdotnet/openbao-plugin-kms-aws-debian
 
 # NO Conflicts OR Replaces. Neither Debian nor Ubuntu ships any OpenBao
 # package, let alone a plugin for one, so every path this owns is unclaimed.
